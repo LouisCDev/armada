@@ -12,14 +12,14 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci && npm test
         working-directory: services
       - run: node --check functions/fulfil.mjs
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
       - run: terraform fmt -check -recursive
       - run: terraform -chdir=bootstrap init -backend=false && terraform -chdir=bootstrap validate
       - run: terraform -chdir=terraform init -backend=false && terraform -chdir=terraform validate
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: kind create cluster --wait 120s
       - run: docker build -t armada:local services && kind load docker-image armada:local
       - name: Install Prometheus and Grafana
