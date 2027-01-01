@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm test
+        working-directory: services
+      - run: node --check functions/fulfil.mjs
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform -chdir=bootstrap init -backend=false && terraform -chdir=bootstrap validate
+      - run: terraform -chdir=terraform init -backend=false && terraform -chdir=terraform validate
+
+  cluster:
+    name: Run on a real Kubernetes cluster with Prometheus and Grafana
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: kind create cluster --wait 120s
+      - run: docker build -t armada:local services && kind load docker-image armada:local
+      - name: Install Prometheus and Grafana
+        run: |
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+          helm repo add jenkins https://charts.jenkins.io
+          helm repo update >/dev/null
+          helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace -f platform/monitoring-values.yaml --set grafana.adminPassword=ci-only --wait --timeout 8m
+          helm list -n monitoring
+      - name: Install Armada
+        run: helm install armada chart/armada -n armada --create-namespace --wait --timeout 4m
+      - name: Place an order through all three services
+        run: |
+          kubectl -n armada port-forward svc/storefront 8080:8080 >/dev/null &
+          curl -sf --retry 20 --retry-delay 2 --retry-all-errors localhost:8080/health
+          curl -sf -X POST localhost:8080/api/orders -d '{"item":"anchor","quantity":1}' | grep -q '"accepted"'
+      - name: Network policy blocks a stray pod
+        run: |
+          kubectl -n armada run stray --image=busybox:1.37 --restart=Never -- sh -c 'wget -q -T 5 -O- http://inventory:8080/stock && echo REACHED || echo BLOCKED'
+          kubectl -n armada wait pod/stray --for=jsonpath='{.status.phase}'=Succeeded --timeout=60s
+          kubectl -n armada logs stray
+          kubectl -n armada logs stray | grep -q BLOCKED
+      - name: Prometheus scrapes the services and Grafana has the dashboard
+        run: |
+          kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090 >/dev/null &
+          kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80 >/dev/null &
+          for i in $(seq 40); do curl -sf 'localhost:9090/api/v1/query?query=sum(armada_orders_total)' | grep -q '"1"' && break; sleep 5; done
+          curl -sf 'localhost:9090/api/v1/query?query=sum(armada_orders_total)' | grep -q '"1"'
+          curl -sf --retry 30 --retry-delay 5 --retry-all-errors -u admin:ci-only localhost:3000/api/dashboards/uid/armada | grep -q "Armada services"
+      - name: Jenkins chart accepts the configuration
+        run: helm template jenkins jenkins/jenkins -n jenkins -f platform/jenkins-values.yaml >/dev/null && helm search repo jenkins/jenkins
+      - name: EKS settings render
+        run: helm template armada chart/armada --set ingress.enabled=true --set ingress.wafArn=arn:x --set orders.table=t --set orders.queueUrl=q | grep -q wafv2-acl-arn
+      - if: failure()
+        run: kubectl get pods -A; kubectl -n armada describe pods | tail -40

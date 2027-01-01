@@ -1,0 +1,16 @@
+image:
+  repository: armada
+  tag: local
+replicas: 2
+maxReplicas: 5
+orders:
+  table: ""
+  queueUrl: ""
+  region: us-east-2
+ingress:
+  enabled: false
+  wafArn: ""
+  certificateArn: ""
+monitoring:
+  enabled: true
+  release: monitoring

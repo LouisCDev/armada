@@ -1,0 +1,10 @@
+# kube-prometheus-stack: Prometheus, Alertmanager and Grafana
+alertmanager:
+  enabled: true
+grafana:
+  sidecar:
+    dashboards: { enabled: true, searchNamespace: ALL }
+prometheus:
+  prometheusSpec:
+    retention: 3d
+    resources: { requests: { cpu: 100m, memory: 400Mi } }

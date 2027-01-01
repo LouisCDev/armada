@@ -1,0 +1,32 @@
+# Nothing accepts traffic unless a rule says so
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+{{- $monitoring := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "monitoring")) }}
+{{- range $target, $from := dict "orders" "storefront" "inventory" "orders" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $target }}
+spec:
+  podSelector: { matchLabels: { app: {{ $target }} } }
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: {{ $from }} } } }]
+      ports: [{ port: 8080 }]
+    - from: [{{ toJson $monitoring }}]
+      ports: [{ port: 8080 }]
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: storefront
+spec:
+  podSelector: { matchLabels: { app: storefront } }
+  ingress:
+    - ports: [{ port: 8080 }]
