@@ -20,6 +20,8 @@ spec:
 '''
     }
   }
+  // Change this if the platform is deployed to another region
+  environment { AWS_REGION = 'us-east-2' }
   options { disableConcurrentBuilds(); timeout(time: 30, unit: 'MINUTES') }
   stages {
     stage('Test') {

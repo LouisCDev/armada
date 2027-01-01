@@ -28,18 +28,17 @@ helm repo add prometheus-community https://prometheus-community.github.io/helm-c
 helm repo add jenkins https://charts.jenkins.io
 helm repo update >/dev/null
 
-helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller -n kube-system \
+helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller -n kube-system --version 3.8.0 \
   --set clusterName="$(out cluster_name)" --set region="$REGION" --set vpcId="$(out vpc_id)" \
   --set serviceAccount.name=aws-load-balancer-controller --wait
-helm upgrade --install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace -f platform/monitoring-values.yaml --wait --timeout 10m
+helm upgrade --install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace -f platform/monitoring-values.yaml --version 97.3.1 --wait --timeout 10m
 helm upgrade --install armada chart/armada -n armada --create-namespace --wait --timeout 5m \
   --set image.repository="$REPO" --set image.tag="$TAG" --set orders.table="$(out table)" --set orders.queueUrl="$(out queue_url)" \
   --set orders.region="$REGION" --set ingress.enabled=true --set ingress.wafArn="$(out waf_arn)"
 
 kubectl create namespace jenkins --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f platform/jenkins-rbac.yaml
-helm upgrade --install jenkins jenkins/jenkins -n jenkins -f platform/jenkins-values.yaml \
-  --set controller.containerEnv[0].name=AWS_REGION --set controller.containerEnv[0].value="$REGION" --wait --timeout 10m
+helm upgrade --install jenkins jenkins/jenkins -n jenkins --version 5.19.0 -f platform/jenkins-values.yaml --wait --timeout 10m
 
 echo
 echo "Store: http://$(kubectl -n armada get ingress storefront -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')  (allow a few minutes)"

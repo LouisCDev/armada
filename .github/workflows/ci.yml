@@ -37,7 +37,7 @@ jobs:
           helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
           helm repo add jenkins https://charts.jenkins.io
           helm repo update >/dev/null
-          helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace -f platform/monitoring-values.yaml --set grafana.adminPassword=ci-only --wait --timeout 8m
+          helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace -f platform/monitoring-values.yaml --version 97.3.1 --set grafana.adminPassword=ci-only --wait --timeout 8m
           helm list -n monitoring
       - name: Install Armada
         run: helm install armada chart/armada -n armada --create-namespace --wait --timeout 4m
